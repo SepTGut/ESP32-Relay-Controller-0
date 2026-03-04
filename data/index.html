@@ -181,15 +181,19 @@
                 <div class="field"><label>Username</label><input type="text" id="c-mqtt-user"></div>
               </div>
               <div class="field"><label>Password</label><input type="password" id="c-mqtt-pass" placeholder="••••••••"></div>
-              <div class="field"><label>Topic Prefix</label><input type="text" id="c-mqtt-prefix" placeholder="home/relay"></div>
+              <div class="field"><label>Topic Prefix (Device)</label><input type="text" id="c-mqtt-prefix" placeholder="home/relay"></div>
+              <div class="field"><label>Group Topic <span style="opacity:.6">(WLED group compat, optional)</span></label><input type="text" id="c-mqtt-group" placeholder="wled/all  or  leave empty"></div>
               <div class="field">
                 <label>State Push Interval (sec, 0 = off)</label>
                 <input type="number" id="c-mqtt-state-iv" value="0" min="0" max="3600">
               </div>
               <div class="info-note">
-                Control: <code>{prefix}/{id}/set</code> → <code>ON</code> / <code>OFF</code> / <code>TOGGLE</code> / <code>PULSE:ms</code> / <code>TIMER:sec</code><br>
-                State: <code>{prefix}/{id}/state</code> (retained)<br>
-                LWT: <code>{prefix}/status</code>
+                <b>WLED-style MQTT topics:</b><br>
+                <code>{prefix}</code> → <code>ON</code> / <code>OFF</code> / <code>T</code> / <code>0-255</code> (all relays)<br>
+                <code>{prefix}/api</code> → JSON state or HTTP API string (e.g. <code>T=1&amp;SS=0&amp;SV=1</code>)<br>
+                <code>{prefix}/relay/N</code> → <code>ON</code> / <code>OFF</code> / <code>T</code><br>
+                <code>{prefix}/relay/N/api</code> → <code>{"on":true}</code> / <code>{"pulse":500}</code><br>
+                State out: <code>{prefix}/v</code> (JSON), <code>{prefix}/relay/N/v</code>, <code>{prefix}/g</code>, <code>{prefix}/c</code>
               </div>
             </div>
           </div>
@@ -230,17 +234,21 @@
 
     <!-- API -->
     <div class="view" id="view-api">
-      <div class="view-header"><div class="view-title">HTTP API Reference</div></div>
+      <div class="view-header"><div class="view-title">API Reference</div></div>
+
+      <div style="font-size:11px;color:var(--amber);margin-bottom:14px;font-family:var(--mono)">
+        ⚡ This device is WLED-compatible — works with Home Assistant, WLED apps, and any MQTT client that supports WLED.
+      </div>
+
+      <div style="font-size:10px;color:var(--text2);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">Native REST API</div>
       <table class="api-table">
         <thead><tr><th>Method</th><th>Endpoint</th><th>Notes</th></tr></thead>
         <tbody>
           <tr><td><span class="method get">GET</span></td><td><code>/api/relays</code></td><td>All relay states</td></tr>
           <tr><td><span class="method get">GET</span></td><td><code>/api/relay?id=N</code></td><td>Single relay</td></tr>
-          <tr><td><span class="method post">POST</span></td><td><code>/api/relay?id=N</code></td><td><code>{"state":true}</code> · <code>{"pulse":500}</code> · <code>{"timer":30}</code> · <code>{"name":"…"}</code> · <code>{"schedule":{…}}</code></td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relay?id=N</code></td><td><code>{"state":true}</code> · <code>{"pulse":500}</code> · <code>{"timer":30}</code> · <code>{"name":"…"}</code></td></tr>
           <tr><td><span class="method post">POST</span></td><td><code>/api/relays/add</code></td><td><code>{"name":"Pump","type":"gpio","pin":23,"activeLow":true}</code></td></tr>
-          <tr><td><span class="method post">POST</span></td><td><code>/api/relays/add</code></td><td><code>{"name":"R1","type":"pcf8574","addr":32,"pin":0,"activeLow":true}</code></td></tr>
-          <tr><td><span class="method post">POST</span></td><td><code>/api/relays/add</code></td><td><code>{"name":"R1","type":"mcp23017","addr":32,"pin":0,"activeLow":true}</code></td></tr>
-          <tr><td><span class="method post">POST</span></td><td><code>/api/relay/remove?id=N</code></td><td>Remove relay (turns off first)</td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relay/remove?id=N</code></td><td>Remove relay</td></tr>
           <tr><td><span class="method post">POST</span></td><td><code>/api/alloff</code></td><td>All relays OFF</td></tr>
           <tr><td><span class="method post">POST</span></td><td><code>/api/pattern</code></td><td><code>{"steps":[{"mask":15,"duration_ms":500}],"repeat":-1}</code></td></tr>
           <tr><td><span class="method post">POST</span></td><td><code>/api/pattern/stop</code></td><td></td></tr>
@@ -250,21 +258,60 @@
           <tr><td><span class="method post">POST</span></td><td><code>/api/config</code></td><td>Save config + reboot</td></tr>
         </tbody>
       </table>
-      <div style="margin-top:20px;font-size:10px;color:var(--dim);line-height:1.9">
-        <strong style="color:var(--text2)">MQTT Global Topics</strong><br>
-        <code>{prefix}/cmd</code> — JSON: <code>{"id":0,"state":true}</code> · <code>{"id":"all","state":false}</code> · array of commands<br>
-        <code>{prefix}/json</code> — alias for /cmd<br>
-        <code>{prefix}/alloff</code> · <code>{prefix}/allon</code> — all relays off/on<br>
-        <code>{prefix}/ping</code> — request full state dump (ESP32 replies on <code>{prefix}/state</code>)<br>
-        <code>{prefix}/presence</code> — publish <code>online</code>/<code>offline</code> (external web LWT)<br>
-        <code>{prefix}/state</code> — full JSON state (retained, published by ESP32)<br>
-        <code>{prefix}/status</code> — ESP32 LWT: <code>online</code>/<code>offline</code><br>
+
+      <div style="font-size:10px;color:var(--text2);letter-spacing:1.5px;text-transform:uppercase;margin:18px 0 8px">WLED HTTP API  <span style="color:var(--dim);font-size:9px;font-weight:400;letter-spacing:0;text-transform:none">(GET /win)</span></div>
+      <table class="api-table">
+        <thead><tr><th>Parameter</th><th>Value</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>T=</code></td><td>0 / 1 / 2</td><td>All OFF / ON / Toggle</td></tr>
+          <tr><td><code>A=</code></td><td>0–255</td><td>0 = all OFF · &gt;0 = all ON</td></tr>
+          <tr><td><code>SS=N &amp; SV=V</code></td><td>id + 0/1</td><td>Set relay N to V (SS=select segment, SV=value)</td></tr>
+        </tbody>
+      </table>
+      <div style="font-size:9px;color:var(--dim);margin-top:4px">Example: <code>/win&T=2</code> (toggle all) · <code>/win&A=255</code> (all on) · <code>/win&SS=0&SV=1</code> (relay 0 on)</div>
+
+      <div style="font-size:10px;color:var(--text2);letter-spacing:1.5px;text-transform:uppercase;margin:18px 0 8px">WLED JSON API  <span style="color:var(--dim);font-size:9px;font-weight:400;letter-spacing:0;text-transform:none">(POST /json  or  POST /json/state)</span></div>
+      <table class="api-table">
+        <thead><tr><th>Payload</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>{"on":true}</code></td><td>All relays ON</td></tr>
+          <tr><td><code>{"on":false}</code></td><td>All relays OFF</td></tr>
+          <tr><td><code>{"on":"t"}</code></td><td>Toggle all relays</td></tr>
+          <tr><td><code>{"bri":0}</code></td><td>All OFF (bri=0 maps to off)</td></tr>
+          <tr><td><code>{"seg":[{"id":0,"on":true}]}</code></td><td>Relay 0 ON (segment = relay)</td></tr>
+          <tr><td><code>{"seg":[{"id":1,"on":"t"}]}</code></td><td>Toggle relay 1</td></tr>
+          <tr><td><code>{"seg":[{"id":2,"bri":255}]}</code></td><td>Relay 2 ON via brightness</td></tr>
+          <tr><td><code>{"v":true}</code></td><td>Returns full state in response</td></tr>
+        </tbody>
+      </table>
+      <div style="font-size:9px;color:var(--dim);margin-top:4px">GET <code>/json/state</code> · GET <code>/json/info</code> · GET <code>/json/eff</code> · GET <code>/json/pal</code></div>
+
+      <div style="font-size:10px;color:var(--text2);letter-spacing:1.5px;text-transform:uppercase;margin:18px 0 8px">WebSocket  <span style="color:var(--dim);font-size:9px;font-weight:400;letter-spacing:0;text-transform:none">(ws://device/ws)</span></div>
+      <div style="font-size:9px;color:var(--dim);line-height:1.9">
+        On connect: device sends full <code>{"state":{...},"info":{...}}</code><br>
+        On relay change: device pushes updated state to all clients<br>
+        Send <code>{"v":true}</code> to request full state · Send any JSON state payload to control relays<br>
+        Send <code>{"seg":[{"id":0,"on":true}]}</code> · <code>{"on":false}</code> · <code>{"on":"t"}</code>
+      </div>
+
+      <div style="font-size:10px;color:var(--text2);letter-spacing:1.5px;text-transform:uppercase;margin:18px 0 8px">MQTT Topics</div>
+      <div style="font-size:9px;color:var(--dim);line-height:2">
+        <strong style="color:var(--text2)">Subscribe (input)</strong><br>
+        <code>{prefix}</code> — <code>ON</code> / <code>OFF</code> / <code>T</code> · all relays<br>
+        <code>{prefix}/api</code> — JSON: <code>{"on":true}</code> · <code>{"relay":0,"on":"t"}</code> · <code>{"seg":[{"id":0,"on":true}]}</code><br>
+        <code>{prefix}/relay/N</code> — <code>ON</code> / <code>OFF</code> / <code>T</code> / <code>PULSE:ms</code> / <code>TIMER:sec</code> · relay N<br>
+        <code>{prefix}/relay/N/api</code> — JSON: <code>{"on":true}</code> · <code>{"pulse":500}</code> · <code>{"timer":30}</code><br>
+        <code>{prefix}/ping</code> — request state push<br>
+        <code>{prefix}/presence</code> — <code>online</code>/<code>offline</code> (external web LWT)<br>
         <br>
-        <strong style="color:var(--text2)">Per-Relay Topics</strong><br>
-        <code>{prefix}/{id}/set</code> — <code>ON</code> / <code>OFF</code> / <code>TOGGLE</code> / <code>PULSE:ms</code> / <code>TIMER:sec</code> · or JSON: <code>{"state":true}</code><br>
-        <code>{prefix}/{id}/state</code> — <code>ON</code>/<code>OFF</code> (retained)<br>
+        <strong style="color:var(--text2)">Publish (output)</strong><br>
+        <code>{prefix}/v</code> — full JSON state (retained) · on every change<br>
+        <code>{prefix}/g</code> — brightness: <code>255</code> if any relay ON, else <code>0</code> (WLED compat)<br>
+        <code>{prefix}/c</code> — color: <code>#FFFFFF</code> (WLED compat)<br>
+        <code>{prefix}/relay/N/v</code> — <code>on</code> / <code>off</code> (retained)<br>
+        <code>{prefix}/status</code> — <code>online</code> / <code>offline</code> (LWT)<br>
         <br>
-        <strong style="color:var(--text)">I2C addresses:</strong> 0x20–0x27 — PCF8574 &amp; MCP23017 share range<br>
+        <strong style="color:var(--text)">I2C addresses:</strong> 0x20–0x27 · PCF8574 &amp; MCP23017 share range<br>
         <strong style="color:var(--text)">MCP23017 pins:</strong> 0–7 = Port A · 8–15 = Port B
       </div>
     </div>

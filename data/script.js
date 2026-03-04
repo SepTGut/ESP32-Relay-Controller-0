@@ -311,6 +311,7 @@ async function loadConfig() {
     document.getElementById('c-mqtt-pass').value   = d.mqtt_pass||'';
     document.getElementById('c-mqtt-prefix').value = d.mqtt_prefix||'home/relay';
     document.getElementById('c-mqtt-state-iv').value = d.mqtt_state_interval||0;
+    document.getElementById('c-mqtt-group').value = d.mqtt_group_topic||'';
     document.getElementById('c-gmt').value         = d.gmt_offset||0;
     updateMqttUi();
   } catch(e) {}
@@ -327,6 +328,7 @@ async function saveConfig() {
     mqtt_pass:    document.getElementById('c-mqtt-pass').value,
     mqtt_prefix:  document.getElementById('c-mqtt-prefix').value||'home/relay',
     mqtt_state_interval: parseInt(document.getElementById('c-mqtt-state-iv').value)||0,
+        mqtt_group_topic: document.getElementById('c-mqtt-group').value.trim(),
     gmt_offset:   parseInt(document.getElementById('c-gmt').value)||0,
   };
   const res = await post('/api/config', body);
@@ -364,8 +366,66 @@ async function fetchStatus() {
 function fmtUptime(s) { if(!s)return'—'; return`${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m ${s%60}s`; }
 
 /* ══════════════════════════════════════════
-   POLLING
+   WEBSOCKET  (WLED-compatible /ws)
+   Receives state+info JSON on every relay change.
+   Falls back to polling if WS unavailable.
 ══════════════════════════════════════════ */
+let wsConn = null;
+let wsOk   = false;
+
+function wsConnect() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  try {
+    wsConn = new WebSocket(proto + '//' + location.host + '/ws');
+    wsConn.onopen = () => {
+      wsOk = true;
+      setOnline(true);
+      // Request full state immediately
+      wsConn.send(JSON.stringify({ v: true }));
+    };
+    wsConn.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        // WLED /ws sends {state:{seg:[...]},info:{}} or just state fields
+        const state = msg.state || msg;
+        const segs  = state.seg || [];
+        if (segs.length) {
+          const needRebuild = segs.length !== relays.length;
+          // Map WLED seg[] back to our relay format
+          relays = segs.map(s => ({
+            id:    s.id,
+            name:  s.n || relays.find(r => r.id === s.id)?.name || ('Relay ' + (s.id + 1)),
+            state: s.on,
+            timer_remaining: s.timer || 0,
+            type:  relays.find(r => r.id === s.id)?.type || 'gpio',
+          }));
+          if (needRebuild) buildGrid();
+          else relays.forEach(r => updateCard(r));
+          updateActiveCount();
+          setOnline(true);
+        }
+        // Update info fields if present
+        if (msg.info) {
+          const d = msg.info;
+          const heapEl = document.getElementById('sb-heap');
+          if (heapEl && d.freeheap) heapEl.textContent = Math.round(d.freeheap/1024) + ' KB';
+          const upEl = document.getElementById('sb-uptime');
+          if (upEl && d.uptime) upEl.textContent = fmtUptime(d.uptime);
+          const ipEl = document.getElementById('tb-ip');
+          if (ipEl && d.ip) ipEl.textContent = d.ip;
+        }
+      } catch(e) {}
+    };
+    wsConn.onclose = () => {
+      wsOk = false;
+      // Retry after 5s
+      setTimeout(wsConnect, 5000);
+    };
+    wsConn.onerror = () => { wsOk = false; };
+  } catch(e) { wsOk = false; }
+}
+
+
 async function pollRelays() {
   try {
     const r = await fetch('/api/relays'); const data = await r.json();
@@ -411,7 +471,8 @@ async function post(url, body) {
 ══════════════════════════════════════════ */
 updateMqttUi();
 updateClock();
+wsConnect();                         // connect WebSocket for live updates
 pollRelays().then(() => renderSteps());
-setInterval(pollRelays, 2500);
+setInterval(() => { if (!wsOk) pollRelays(); }, 2500);   // only poll if WS is down
 setInterval(updateClock, 1000);
 setInterval(() => { if(document.getElementById('view-status').classList.contains('active')) fetchStatus(); }, 3000);
