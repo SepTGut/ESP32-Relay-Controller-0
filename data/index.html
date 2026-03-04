@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RELAY CTRL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Barlow+Condensed:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ══ TOPBAR ══ -->
+  <header id="topbar">
+    <div class="logo-mark">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">Relay Ctrl</div>
+        <div class="logo-sub">ESP32 · SCADA</div>
+      </div>
+    </div>
+
+    <div class="topbar-divider"></div>
+
+    <div class="topbar-stat">
+      <div class="ts-label">Status</div>
+      <div class="ts-value green" id="tb-status">CONNECTING</div>
+    </div>
+
+    <div class="topbar-divider"></div>
+
+    <div class="topbar-stat">
+      <div class="ts-label">Relays</div>
+      <div class="ts-value amber" id="tb-relays">—</div>
+    </div>
+
+    <div class="topbar-divider"></div>
+
+    <div class="topbar-stat">
+      <div class="ts-label">Active</div>
+      <div class="ts-value" id="tb-active">—</div>
+    </div>
+
+    <div class="topbar-divider"></div>
+
+    <div class="topbar-stat">
+      <div class="ts-label">IP</div>
+      <div class="ts-value" id="tb-ip">—</div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="conn-indicator">
+        <span class="conn-dot" id="conn-dot"></span>
+        <span id="conn-label">offline</span>
+      </div>
+      <div id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- ══ SIDEBAR ══ -->
+  <nav id="sidebar">
+    <div class="nav-section-label">Control</div>
+    <div class="nav-item active" onclick="nav('relays',this)">
+      <span class="nav-icon">⚡</span>Relays
+      <span class="nav-badge" id="nav-relay-count">0</span>
+    </div>
+    <div class="nav-item" onclick="nav('pattern',this)">
+      <span class="nav-icon">◈</span>Pattern
+    </div>
+
+    <div class="nav-section-label" style="margin-top:8px">System</div>
+    <div class="nav-item" onclick="nav('settings',this)">
+      <span class="nav-icon">⚙</span>Settings
+    </div>
+    <div class="nav-item" onclick="nav('status',this)">
+      <span class="nav-icon">◉</span>Status
+    </div>
+    <div class="nav-item" onclick="nav('api',this)">
+      <span class="nav-icon">⌥</span>API Ref
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="sys-row">
+        <span class="sys-label">Heap</span>
+        <span class="sys-val" id="sb-heap">—</span>
+      </div>
+      <div class="sys-row">
+        <span class="sys-label">Uptime</span>
+        <span class="sys-val" id="sb-uptime">—</span>
+      </div>
+      <div class="heap-bar-wrap">
+        <div class="heap-bar-track"><div class="heap-bar-fill" id="heap-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ══ MAIN ══ -->
+  <main id="main">
+
+    <!-- RELAYS -->
+    <div class="view active" id="view-relays">
+      <div class="view-header">
+        <div class="view-title">Relays <span id="relay-count-label"></span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-amber btn-sm" onclick="openModal()">+ Add Relay</button>
+          <button class="btn btn-red btn-sm" onclick="allOff()">⬛ All Off</button>
+        </div>
+      </div>
+      <div class="relay-grid" id="relay-grid"></div>
+    </div>
+
+    <!-- PATTERN -->
+    <div class="view" id="view-pattern">
+      <div class="view-header">
+        <div class="view-title">Pattern Sequencer</div>
+      </div>
+      <div class="pattern-card">
+        <div class="step-list" id="step-list"></div>
+        <div style="margin-bottom:14px">
+          <button class="btn btn-ghost btn-sm" onclick="addStep()">+ Add Step</button>
+        </div>
+        <div class="pattern-footer">
+          <div class="repeat-field">
+            <label>Repeat</label>
+            <input class="repeat-input" id="repeat-val" value="-1" title="-1 = infinite">
+            <span style="font-size:9px;color:var(--dim)">-1=∞</span>
+          </div>
+          <button class="btn btn-green btn-sm" onclick="runPattern()">▶ Run</button>
+          <button class="btn btn-red btn-sm" onclick="stopPattern()">■ Stop</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="view" id="view-settings">
+      <div class="view-header"><div class="view-title">Configuration</div></div>
+      <div class="settings-grid">
+
+        <!-- WiFi -->
+        <div class="settings-card">
+          <div class="sc-head"><div class="sc-title">📶 WiFi</div></div>
+          <div class="sc-body">
+            <div class="field"><label>SSID</label><input type="text" id="c-ssid"></div>
+            <div class="field"><label>Password</label><input type="password" id="c-pass" placeholder="••••••••"></div>
+            <div class="info-note">Falls back to AP <code>ESP32-Relay / relay1234</code> on failure.</div>
+          </div>
+        </div>
+
+        <!-- mDNS -->
+        <div class="settings-card">
+          <div class="sc-head"><div class="sc-title">🌐 Local Access (mDNS)</div></div>
+          <div class="sc-body">
+            <div class="field">
+              <label>mDNS Hostname</label>
+              <input type="text" id="c-hostname" placeholder="relaycrtl"
+                oninput="document.getElementById('mdns-prev').textContent=this.value||'relaycrtl'">
+            </div>
+            <div class="info-note">
+              Access at: <code>http://<span id="mdns-prev">relaycrtl</span>.local</code><br>
+              Works on macOS, iOS, Linux, Windows 10+.
+            </div>
+          </div>
+        </div>
+
+        <!-- MQTT -->
+        <div class="settings-card">
+          <div class="sc-head">
+            <div class="sc-title">📡 MQTT</div>
+            <span class="mqtt-pill offline" id="mqtt-pill">offline</span>
+          </div>
+          <div class="sc-body">
+            <div class="toggle-row">
+              <span class="toggle-row-label">Enable MQTT</span>
+              <label class="mini-toggle"><input type="checkbox" id="c-mqtt-en" onchange="updateMqttUi()"><div class="mt-track"></div></label>
+            </div>
+            <div id="mqtt-fields">
+              <div class="field"><label>Broker</label><input type="text" id="c-mqtt-broker" placeholder="192.168.1.x"></div>
+              <div class="field-row">
+                <div class="field"><label>Port</label><input type="number" id="c-mqtt-port" value="1883"></div>
+                <div class="field"><label>Username</label><input type="text" id="c-mqtt-user"></div>
+              </div>
+              <div class="field"><label>Password</label><input type="password" id="c-mqtt-pass" placeholder="••••••••"></div>
+              <div class="field"><label>Topic Prefix</label><input type="text" id="c-mqtt-prefix" placeholder="home/relay"></div>
+              <div class="field">
+                <label>State Push Interval (sec, 0 = off)</label>
+                <input type="number" id="c-mqtt-state-iv" value="0" min="0" max="3600">
+              </div>
+              <div class="info-note">
+                Control: <code>{prefix}/{id}/set</code> → <code>ON</code> / <code>OFF</code> / <code>TOGGLE</code> / <code>PULSE:ms</code> / <code>TIMER:sec</code><br>
+                State: <code>{prefix}/{id}/state</code> (retained)<br>
+                LWT: <code>{prefix}/status</code>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- NTP -->
+        <div class="settings-card">
+          <div class="sc-head"><div class="sc-title">🕐 Time (NTP)</div></div>
+          <div class="sc-body">
+            <div class="field"><label>UTC Offset (seconds)</label><input type="number" id="c-gmt" value="0" step="3600"></div>
+            <div class="info-note">UTC+1 = 3600 · UTC+2 = 7200 · UTC−5 = −18000</div>
+          </div>
+        </div>
+
+      </div>
+      <div class="save-bar">
+        <button class="btn btn-green" onclick="saveConfig()">💾 Save & Reboot</button>
+        <span style="font-size:10px;color:var(--dim)">Device will reboot after saving.</span>
+      </div>
+    </div>
+
+    <!-- STATUS -->
+    <div class="view" id="view-status">
+      <div class="view-header"><div class="view-title">System Status</div></div>
+      <div class="status-grid">
+        <div class="stat-card"><div class="stat-label">IP Address</div><div class="stat-value blue" id="s-ip">—</div></div>
+        <div class="stat-card"><div class="stat-label">Local URL</div><div class="stat-value blue" id="s-mdns">—</div></div>
+        <div class="stat-card"><div class="stat-label">WiFi Signal</div><div class="stat-value" id="s-rssi">—</div></div>
+        <div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value green" id="s-uptime">—</div></div>
+        <div class="stat-card"><div class="stat-label">Free Heap</div><div class="stat-value amber" id="s-heap">—</div></div>
+        <div class="stat-card"><div class="stat-label">Device Time</div><div class="stat-value" id="s-time">—</div></div>
+        <div class="stat-card"><div class="stat-label">Relay Count</div><div class="stat-value amber" id="s-relays">—</div></div>
+        <div class="stat-card"><div class="stat-label">Pattern</div><div class="stat-value" id="s-pattern">—</div></div>
+        <div class="stat-card"><div class="stat-label">MQTT</div><div class="stat-value" id="s-mqtt">—</div></div>
+        <div class="stat-card"><div class="stat-label">External Web</div><div class="stat-value" id="s-ext">—</div></div>
+      </div>
+    </div>
+
+    <!-- API -->
+    <div class="view" id="view-api">
+      <div class="view-header"><div class="view-title">HTTP API Reference</div></div>
+      <table class="api-table">
+        <thead><tr><th>Method</th><th>Endpoint</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><span class="method get">GET</span></td><td><code>/api/relays</code></td><td>All relay states</td></tr>
+          <tr><td><span class="method get">GET</span></td><td><code>/api/relay?id=N</code></td><td>Single relay</td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relay?id=N</code></td><td><code>{"state":true}</code> · <code>{"pulse":500}</code> · <code>{"timer":30}</code> · <code>{"name":"…"}</code> · <code>{"schedule":{…}}</code></td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relays/add</code></td><td><code>{"name":"Pump","type":"gpio","pin":23,"activeLow":true}</code></td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relays/add</code></td><td><code>{"name":"R1","type":"pcf8574","addr":32,"pin":0,"activeLow":true}</code></td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relays/add</code></td><td><code>{"name":"R1","type":"mcp23017","addr":32,"pin":0,"activeLow":true}</code></td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/relay/remove?id=N</code></td><td>Remove relay (turns off first)</td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/alloff</code></td><td>All relays OFF</td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/pattern</code></td><td><code>{"steps":[{"mask":15,"duration_ms":500}],"repeat":-1}</code></td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/pattern/stop</code></td><td></td></tr>
+          <tr><td><span class="method get">GET</span></td><td><code>/api/i2c/scan</code></td><td>Scan I2C bus</td></tr>
+          <tr><td><span class="method get">GET</span></td><td><code>/api/status</code></td><td>System info</td></tr>
+          <tr><td><span class="method get">GET</span></td><td><code>/api/config</code></td><td>Config (passwords masked)</td></tr>
+          <tr><td><span class="method post">POST</span></td><td><code>/api/config</code></td><td>Save config + reboot</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:20px;font-size:10px;color:var(--dim);line-height:1.9">
+        <strong style="color:var(--text2)">MQTT Global Topics</strong><br>
+        <code>{prefix}/cmd</code> — JSON: <code>{"id":0,"state":true}</code> · <code>{"id":"all","state":false}</code> · array of commands<br>
+        <code>{prefix}/json</code> — alias for /cmd<br>
+        <code>{prefix}/alloff</code> · <code>{prefix}/allon</code> — all relays off/on<br>
+        <code>{prefix}/ping</code> — request full state dump (ESP32 replies on <code>{prefix}/state</code>)<br>
+        <code>{prefix}/presence</code> — publish <code>online</code>/<code>offline</code> (external web LWT)<br>
+        <code>{prefix}/state</code> — full JSON state (retained, published by ESP32)<br>
+        <code>{prefix}/status</code> — ESP32 LWT: <code>online</code>/<code>offline</code><br>
+        <br>
+        <strong style="color:var(--text2)">Per-Relay Topics</strong><br>
+        <code>{prefix}/{id}/set</code> — <code>ON</code> / <code>OFF</code> / <code>TOGGLE</code> / <code>PULSE:ms</code> / <code>TIMER:sec</code> · or JSON: <code>{"state":true}</code><br>
+        <code>{prefix}/{id}/state</code> — <code>ON</code>/<code>OFF</code> (retained)<br>
+        <br>
+        <strong style="color:var(--text)">I2C addresses:</strong> 0x20–0x27 — PCF8574 &amp; MCP23017 share range<br>
+        <strong style="color:var(--text)">MCP23017 pins:</strong> 0–7 = Port A · 8–15 = Port B
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══ ADD RELAY MODAL ══ -->
+<div class="overlay" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title">Add Relay</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div class="field"><label>Name</label><input type="text" id="m-name" placeholder="e.g. Pump, Lights, Fan"></div>
+
+      <div style="margin-bottom:14px">
+        <div style="font-size:9px;color:var(--dim);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">Backend</div>
+        <div class="type-selector">
+          <div class="type-opt sel" onclick="selType('gpio',this)">
+            <div class="type-opt-icon">📌</div>
+            <div class="type-opt-label">GPIO</div>
+            <div class="type-opt-sub">ESP32 pin</div>
+          </div>
+          <div class="type-opt" onclick="selType('pcf8574',this)">
+            <div class="type-opt-icon">🔌</div>
+            <div class="type-opt-label">PCF8574</div>
+            <div class="type-opt-sub">8-bit I2C</div>
+          </div>
+          <div class="type-opt" onclick="selType('mcp23017',this)">
+            <div class="type-opt-icon">🔲</div>
+            <div class="type-opt-label">MCP23017</div>
+            <div class="type-opt-sub">16-bit I2C</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- I2C scanner -->
+      <div class="i2c-scan-strip" id="i2c-strip">
+        <div class="scan-header">
+          <span class="scan-label">I2C Bus Scanner</span>
+          <button class="btn btn-ghost btn-sm" style="color:var(--teal);border-color:var(--teal)" onclick="scanI2C()">Scan</button>
+        </div>
+        <div class="scan-result" id="scan-out">Click Scan to detect expanders on the bus.</div>
+      </div>
+
+      <!-- GPIO fields -->
+      <div id="f-gpio">
+        <div class="field">
+          <label>GPIO Pin</label>
+          <input type="number" id="m-gpio-pin" value="23" min="0" max="39">
+          <div style="font-size:9px;color:var(--dim);margin-top:4px">Safe: 2,4,5,12–19,21–23,25–27,32–33</div>
+        </div>
+      </div>
+
+      <!-- PCF8574 fields -->
+      <div id="f-pcf" style="display:none">
+        <div class="field-row">
+          <div class="field">
+            <label>I2C Address</label>
+            <select id="m-pcf-addr">
+              <option value="32">0x20 (A=000)</option><option value="33">0x21 (A=001)</option>
+              <option value="34">0x22 (A=010)</option><option value="35">0x23 (A=011)</option>
+              <option value="36">0x24 (A=100)</option><option value="37">0x25 (A=101)</option>
+              <option value="38">0x26 (A=110)</option><option value="39">0x27 (A=111)</option>
+            </select>
+          </div>
+          <div class="field"><label>Pin (0–7)</label><input type="number" id="m-pcf-pin" value="0" min="0" max="7"></div>
+        </div>
+      </div>
+
+      <!-- MCP23017 fields -->
+      <div id="f-mcp" style="display:none">
+        <div class="field-row">
+          <div class="field">
+            <label>I2C Address</label>
+            <select id="m-mcp-addr">
+              <option value="32">0x20 (A=000)</option><option value="33">0x21 (A=001)</option>
+              <option value="34">0x22 (A=010)</option><option value="35">0x23 (A=011)</option>
+              <option value="36">0x24 (A=100)</option><option value="37">0x25 (A=101)</option>
+              <option value="38">0x26 (A=110)</option><option value="39">0x27 (A=111)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Pin (0–15)</label>
+            <input type="number" id="m-mcp-pin" value="0" min="0" max="15">
+            <div style="font-size:9px;color:var(--dim);margin-top:4px">0–7=PortA · 8–15=PortB</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="toggle-row" style="margin-top:4px">
+        <span class="toggle-row-label">Active Low <span style="font-size:9px;color:var(--dim)">(most relay boards)</span></span>
+        <label class="mini-toggle"><input type="checkbox" id="m-active-low" checked><div class="mt-track"></div></label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" style="flex:1" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-amber" style="flex:2" onclick="submitRelay()">Add Relay</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
