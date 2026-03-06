@@ -2,6 +2,7 @@
    STATE
 ══════════════════════════════════════════ */
 let relays = [];
+let sensors = [];
 let selectedType = 'gpio';
 const MAX_HEAP = 320 * 1024;  // ESP32 typical max ~320KB
 
@@ -15,6 +16,7 @@ function nav(id, el) {
   el.classList.add('active');
   if (id === 'status')   fetchStatus();
   if (id === 'settings') loadConfig();
+  if (id === 'sensors')  renderSensors();
 }
 
 /* ══════════════════════════════════════════
@@ -253,6 +255,160 @@ async function submitRelay() {
 }
 
 /* ══════════════════════════════════════════
+   SENSOR GRID
+══════════════════════════════════════════ */
+const TRIGGER_LABELS = ['None','ON when active','OFF when active','Toggle on edge','Mirror state'];
+
+function renderSensors() {
+  const g   = document.getElementById('sensor-grid');
+  const lbl = document.getElementById('sensor-count-label');
+  const nb  = document.getElementById('nav-sensor-count');
+  nb.textContent  = sensors.length;
+  lbl.textContent = sensors.length ? `/ ${sensors.length}` : '';
+  if (!sensors.length) {
+    g.innerHTML = `<div class="empty-state"><div class="empty-icon">🔌</div><div class="empty-title">No Sensors Configured</div><div class="empty-sub">Click + Add Sensor to get started.</div></div>`;
+    return;
+  }
+  g.innerHTML = '';
+  sensors.forEach(s => g.appendChild(makeSensorCard(s)));
+}
+
+function makeSensorCard(s) {
+  const card = document.createElement('div');
+  const active = s.state;
+  card.className = 'sensor-card' + (active ? ' active' : '');
+  card.id = 'scard-' + s.id;
+
+  const trigLabel = s.trigger_relay >= 0
+    ? `→ Relay ${s.trigger_relay + 1}: ${TRIGGER_LABELS[s.trigger_mode] || '?'}`
+    : '';
+  const lastSeen = s.last_change_ms >= 0
+    ? fmtElapsed(s.last_change_ms) + ' ago'
+    : 'no change yet';
+
+  card.innerHTML = `
+    <div class="sc2-head">
+      <div class="sc2-left">
+        <span class="sc2-num">${String(s.id + 1).padStart(2,'0')}</span>
+        <input class="sc2-name" value="${s.name}" maxlength="20"
+          onblur="renameSensor(${s.id},this.value)"
+          onkeydown="if(event.key==='Enter')this.blur()">
+      </div>
+      <div class="sc2-right">
+        <span class="sensor-pill ${active ? 'active' : 'idle'}">${active ? 'ACTIVE' : 'IDLE'}</span>
+        <button class="rc-remove" onclick="removeSensor(${s.id})" title="Remove">✕</button>
+      </div>
+    </div>
+    <div class="sc2-body">
+      <div class="sc2-meta">
+        <span class="sc2-badge gpio">GPIO ${s.pin}</span>
+        ${s.activeLow ? '<span class="sc2-badge al">Active-Low</span>' : '<span class="sc2-badge ah">Active-High</span>'}
+        ${s.pullup ? '<span class="sc2-badge pu">Pull-up</span>' : ''}
+        <span class="sc2-badge db">${s.debounce_ms}ms debounce</span>
+      </div>
+      ${trigLabel ? `<div class="sc2-trig">⚡ ${trigLabel}</div>` : ''}
+      <div class="sc2-last">Last change: <span id="selapsed-${s.id}">${lastSeen}</span></div>
+      <div class="sc2-edit-row">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <label style="font-size:9px;color:var(--dim);letter-spacing:1px;text-transform:uppercase">Trigger relay</label>
+          <select class="sc2-select" onchange="updateSensorTrigger(${s.id},'relay',this.value)">
+            <option value="-1" ${s.trigger_relay<0?'selected':''}>— none —</option>
+            ${relays.map((r,i)=>`<option value="${i}" ${s.trigger_relay===i?'selected':''}>${i+1}. ${r.name}</option>`).join('')}
+          </select>
+          <select class="sc2-select" onchange="updateSensorTrigger(${s.id},'mode',this.value)">
+            ${TRIGGER_LABELS.map((l,i)=>`<option value="${i}" ${s.trigger_mode===i?'selected':''}>${l}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    </div>`;
+  return card;
+}
+
+function updateSensorCard(s) {
+  const card = document.getElementById('scard-' + s.id);
+  if (!card) { renderSensors(); return; }
+  card.className = 'sensor-card' + (s.state ? ' active' : '');
+  const pill = card.querySelector('.sensor-pill');
+  if (pill) { pill.textContent = s.state ? 'ACTIVE' : 'IDLE'; pill.className = 'sensor-pill ' + (s.state ? 'active' : 'idle'); }
+  const el = document.getElementById('selapsed-' + s.id);
+  if (el && s.last_change_ms >= 0) el.textContent = fmtElapsed(s.last_change_ms) + ' ago';
+}
+
+function fmtElapsed(ms) {
+  if (ms < 0) return 'never';
+  const s = Math.round(ms / 1000);
+  if (s < 60)  return s + 's';
+  if (s < 3600) return Math.floor(s/60) + 'm ' + (s%60) + 's';
+  return Math.floor(s/3600) + 'h';
+}
+
+async function renameSensor(id, name) {
+  await post(`/api/sensor?id=${id}`, { name });
+  if (sensors[id]) sensors[id].name = name;
+}
+
+async function updateSensorTrigger(id, field, value) {
+  const patch = {};
+  if (field === 'relay') patch.trigger_relay = parseInt(value);
+  if (field === 'mode')  patch.trigger_mode  = parseInt(value);
+  const res = await post(`/api/sensor?id=${id}`, patch);
+  if (res) { Object.assign(sensors[id], patch); }
+}
+
+async function removeSensor(id) {
+  const name = sensors[id]?.name || `Sensor ${id+1}`;
+  if (!confirm(`Remove "${name}"?`)) return;
+  const card = document.getElementById('scard-'+id);
+  if (card) card.style.opacity = '.3';
+  const r = await fetch(`/api/sensor/remove?id=${id}`, { method: 'POST' });
+  if (r.ok) { await pollSensors(); toast(`Removed: ${name}`, 'red'); }
+  else { if (card) card.style.opacity = ''; toast('Remove failed', 'red'); }
+}
+
+async function pollSensors() {
+  try {
+    const r = await fetch('/api/sensors'); const data = await r.json();
+    const changed = data.length !== sensors.length;
+    sensors = data;
+    if (changed) renderSensors();
+    else sensors.forEach(s => updateSensorCard(s));
+    document.getElementById('nav-sensor-count').textContent = sensors.length;
+  } catch(e) {}
+}
+
+/* ── Add Sensor Modal ─────────────────────────────────────── */
+function openSensorModal() {
+  // Populate relay dropdown
+  const sel = document.getElementById('sm-trigger-relay');
+  sel.innerHTML = '<option value="-1">— none —</option>' +
+    relays.map((r,i) => `<option value="${i}">${i+1}. ${r.name}</option>`).join('');
+  document.getElementById('sensor-modal').classList.add('open');
+  document.getElementById('sm-name').focus();
+}
+function closeSensorModal() { document.getElementById('sensor-modal').classList.remove('open'); }
+
+async function submitSensor() {
+  const name      = document.getElementById('sm-name').value.trim() || 'Sensor';
+  const pin       = parseInt(document.getElementById('sm-pin').value) || 34;
+  const debounce_ms = parseInt(document.getElementById('sm-debounce').value) || 50;
+  const activeLow = document.getElementById('sm-active-low').checked;
+  const pullup    = document.getElementById('sm-pullup').checked;
+  const trigger_relay = parseInt(document.getElementById('sm-trigger-relay').value);
+  const trigger_mode  = parseInt(document.getElementById('sm-trigger-mode').value);
+
+  if (pin < 0 || pin > 39) { toast('GPIO pin must be 0–39', 'red'); return; }
+
+  const res = await post('/api/sensors/add', { name, pin, activeLow, pullup, debounce_ms, trigger_relay, trigger_mode });
+  if (res && res.id !== undefined) {
+    closeSensorModal();
+    document.getElementById('sm-name').value = '';
+    await pollSensors();
+    renderSensors();
+    toast(`Added: ${name}`, 'green');
+  }
+}
+
+/* ══════════════════════════════════════════
    PATTERN
 ══════════════════════════════════════════ */
 let patternSteps = [{ mask: 0, ms: 500 }];
@@ -349,6 +505,8 @@ async function fetchStatus() {
     document.getElementById('s-heap').textContent   = d.free_heap ? Math.round(d.free_heap/1024)+' KB' : '—';
     document.getElementById('s-time').textContent   = d.time||'—';
     document.getElementById('s-relays').textContent = d.num_relays||0;
+    if (document.getElementById('s-sensors'))
+      document.getElementById('s-sensors').textContent = d.num_sensors || 0;
     const sp = document.getElementById('s-pattern');
     sp.textContent = d.pattern_active ? 'RUNNING' : 'IDLE';
     sp.className = 'stat-value' + (d.pattern_active ? ' amber' : '');
@@ -403,6 +561,18 @@ function wsConnect() {
           else relays.forEach(r => updateCard(r));
           updateActiveCount();
           setOnline(true);
+        }
+        // Handle sensor update (sensors-only push or full push)
+        if (msg.sensors) {
+          const sData = msg.sensors;
+          const needRebuild = sData.length !== sensors.length;
+          sensors = sData;
+          document.getElementById('nav-sensor-count').textContent = sensors.length;
+          const sv = document.getElementById('view-sensors');
+          if (sv && sv.classList.contains('active')) {
+            if (needRebuild) renderSensors();
+            else sensors.forEach(s => updateSensorCard(s));
+          }
         }
         // Update info fields if present
         if (msg.info) {
@@ -473,6 +643,9 @@ updateMqttUi();
 updateClock();
 wsConnect();                         // connect WebSocket for live updates
 pollRelays().then(() => renderSteps());
-setInterval(() => { if (!wsOk) pollRelays(); }, 2500);   // only poll if WS is down
+pollSensors();
+setInterval(() => { if (!wsOk) { pollRelays(); pollSensors(); } }, 2500);   // only poll if WS is down
 setInterval(updateClock, 1000);
+// Refresh elapsed times every 10s even when WS is live
+setInterval(() => { sensors.forEach(s => { const el = document.getElementById('selapsed-'+s.id); if(el&&s.last_change_ms>=0) { s.last_change_ms += 10000; el.textContent = fmtElapsed(s.last_change_ms)+' ago'; }}); }, 10000);
 setInterval(() => { if(document.getElementById('view-status').classList.contains('active')) fetchStatus(); }, 3000);

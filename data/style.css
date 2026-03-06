@@ -1057,3 +1057,164 @@ code {
 #toast.show { opacity: 1; transform: none; }
 #toast.green { border-left-color: var(--green); }
 #toast.red   { border-left-color: var(--red); }
+
+/* ═══════════════════════════════════════════════════
+   SENSOR GRID
+═══════════════════════════════════════════════════ */
+.sensor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.sensor-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  transition: border-color .2s, box-shadow .2s;
+  position: relative;
+}
+.sensor-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--dim);
+  transition: background .2s;
+}
+.sensor-card.active {
+  border-color: rgba(56,184,200,.4);
+  box-shadow: 0 0 0 1px rgba(56,184,200,.2), 0 4px 20px rgba(56,184,200,.12);
+}
+.sensor-card.active::before { background: var(--teal); }
+
+/* sensor card head */
+.sc2-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel2);
+}
+.sc2-left  { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sc2-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.sc2-num {
+  font-family: var(--font-cond);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--dim);
+  background: var(--panel3);
+  border: 1px solid var(--border);
+  padding: 1px 7px;
+  border-radius: 2px;
+  letter-spacing: 1px;
+  flex-shrink: 0;
+}
+.sensor-card.active .sc2-num {
+  color: var(--teal);
+  border-color: rgba(56,184,200,.35);
+  background: rgba(56,184,200,.1);
+}
+
+.sc2-name {
+  font-family: var(--font-cond);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--bright);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  outline: none;
+  width: 140px;
+  transition: border-color .15s;
+  cursor: text;
+}
+.sc2-name:focus { border-bottom-color: var(--teal); color: var(--white); }
+
+/* active/idle pill */
+.sensor-pill {
+  font-family: var(--font-cond);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  padding: 2px 8px;
+  border-radius: 2px;
+}
+.sensor-pill.active {
+  background: rgba(56,184,200,.15);
+  border: 1px solid rgba(56,184,200,.4);
+  color: var(--teal);
+  animation: pulse-sensor .9s ease-in-out infinite;
+}
+.sensor-pill.idle {
+  background: var(--panel3);
+  border: 1px solid var(--border);
+  color: var(--dim);
+}
+@keyframes pulse-sensor {
+  0%,100% { box-shadow: 0 0 0 0 rgba(56,184,200,0); }
+  50%      { box-shadow: 0 0 8px 2px rgba(56,184,200,.3); }
+}
+
+/* sensor card body */
+.sc2-body { padding: 10px 12px; }
+
+.sc2-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.sc2-badge {
+  font-size: 9px;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1px solid;
+}
+.sc2-badge.gpio { background: rgba(74,144,217,.1); color: var(--blue);  border-color: rgba(74,144,217,.25); }
+.sc2-badge.al   { background: rgba(232,135,58,.1);  color: var(--amber); border-color: rgba(232,135,58,.25); }
+.sc2-badge.ah   { background: rgba(61,184,122,.1);  color: var(--green); border-color: rgba(61,184,122,.25); }
+.sc2-badge.pu   { background: rgba(152,120,232,.1); color: var(--purple);border-color: rgba(152,120,232,.25); }
+.sc2-badge.db   { background: rgba(42,58,85,.4);    color: var(--text);  border-color: var(--border2); }
+
+.sc2-trig {
+  font-size: 10px;
+  color: var(--amber);
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  background: var(--amber-dim);
+  border-radius: 2px;
+  border: 1px solid rgba(232,135,58,.2);
+}
+
+.sc2-last {
+  font-size: 9px;
+  color: var(--dim);
+  margin-bottom: 8px;
+}
+
+.sc2-edit-row {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 4px;
+}
+.sc2-select {
+  background: var(--panel3);
+  border: 1px solid var(--border);
+  color: var(--text2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color .12s;
+}
+.sc2-select:focus { border-color: var(--teal); }

@@ -65,8 +65,12 @@
       <span class="nav-icon">⚡</span>Relays
       <span class="nav-badge" id="nav-relay-count">0</span>
     </div>
+    <div class="nav-item" onclick="nav('sensors',this)">
+      <span class="nav-icon">◈</span>Sensors
+      <span class="nav-badge" id="nav-sensor-count">0</span>
+    </div>
     <div class="nav-item" onclick="nav('pattern',this)">
-      <span class="nav-icon">◈</span>Pattern
+      <span class="nav-icon">▶</span>Pattern
     </div>
 
     <div class="nav-section-label" style="margin-top:8px">System</div>
@@ -108,6 +112,15 @@
         </div>
       </div>
       <div class="relay-grid" id="relay-grid"></div>
+    </div>
+
+    <!-- SENSORS -->
+    <div class="view" id="view-sensors">
+      <div class="view-header">
+        <div class="view-title">Digital Sensors <span id="sensor-count-label"></span></div>
+        <button class="btn btn-amber btn-sm" onclick="openSensorModal()">+ Add Sensor</button>
+      </div>
+      <div class="sensor-grid" id="sensor-grid"></div>
     </div>
 
     <!-- PATTERN -->
@@ -226,6 +239,7 @@
         <div class="stat-card"><div class="stat-label">Free Heap</div><div class="stat-value amber" id="s-heap">—</div></div>
         <div class="stat-card"><div class="stat-label">Device Time</div><div class="stat-value" id="s-time">—</div></div>
         <div class="stat-card"><div class="stat-label">Relay Count</div><div class="stat-value amber" id="s-relays">—</div></div>
+        <div class="stat-card"><div class="stat-label">Sensor Count</div><div class="stat-value amber" id="s-sensors">—</div></div>
         <div class="stat-card"><div class="stat-label">Pattern</div><div class="stat-value" id="s-pattern">—</div></div>
         <div class="stat-card"><div class="stat-label">MQTT</div><div class="stat-value" id="s-mqtt">—</div></div>
         <div class="stat-card"><div class="stat-label">External Web</div><div class="stat-value" id="s-ext">—</div></div>
@@ -413,6 +427,66 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" style="flex:1" onclick="closeModal()">Cancel</button>
       <button class="btn btn-amber" style="flex:2" onclick="submitRelay()">Add Relay</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ADD SENSOR MODAL ══ -->
+<div class="overlay" id="sensor-modal" onclick="if(event.target===this)closeSensorModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title">Add Digital Sensor</span>
+      <button class="modal-close" onclick="closeSensorModal()">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div class="field"><label>Name</label><input type="text" id="sm-name" placeholder="e.g. Door, PIR, Button"></div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>GPIO Pin</label>
+          <input type="number" id="sm-pin" value="34" min="0" max="39">
+          <div style="font-size:9px;color:var(--dim);margin-top:4px">Input-safe: 34,35,36,39 (input only)</div>
+        </div>
+        <div class="field">
+          <label>Debounce (ms)</label>
+          <input type="number" id="sm-debounce" value="50" min="0" max="2000">
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <span class="toggle-row-label">Active Low <span style="font-size:9px;color:var(--dim)">(LOW = triggered — most NPN modules)</span></span>
+        <label class="mini-toggle"><input type="checkbox" id="sm-active-low" checked><div class="mt-track"></div></label>
+      </div>
+      <div class="toggle-row" style="margin-bottom:14px">
+        <span class="toggle-row-label">Internal Pull-up <span style="font-size:9px;color:var(--dim)">(recommended for switches)</span></span>
+        <label class="mini-toggle"><input type="checkbox" id="sm-pullup" checked><div class="mt-track"></div></label>
+      </div>
+
+      <div style="font-size:9px;color:var(--dim);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">Automation (optional)</div>
+      <div class="field-row">
+        <div class="field">
+          <label>Trigger Relay</label>
+          <select id="sm-trigger-relay">
+            <option value="-1">— none —</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Action</label>
+          <select id="sm-trigger-mode">
+            <option value="0">None</option>
+            <option value="1">ON when active</option>
+            <option value="2">OFF when active</option>
+            <option value="3">Toggle on active edge</option>
+            <option value="4">Mirror sensor state</option>
+          </select>
+        </div>
+      </div>
+      <div class="info-note" id="sm-trig-note" style="display:none"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" style="flex:1" onclick="closeSensorModal()">Cancel</button>
+      <button class="btn btn-amber" style="flex:2" onclick="submitSensor()">Add Sensor</button>
     </div>
   </div>
 </div>
